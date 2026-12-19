@@ -14,7 +14,7 @@
 
 ## 在 Windows 上试用
 
-下载本仓库 ZIP 并完整解压，安装 Node.js 24 LTS（x64），双击 **启动门店.cmd**。运行应用无需安装 npm 依赖。要使用在线推荐，可改用 **启动门店-DeepSeek.cmd**，在本机隐藏输入 SAIG 通用密钥。普通入口使用本地推荐。
+**[下载 Windows x64 门店版（含运行环境）](https://github.com/JinWoss/saig-17-taoxiaoxian/releases/download/v1.1.0/taoxiaoxian-win64.zip)**，完整解压，双击 **启动门店.cmd**。如果下载的是仓库源码，请先安装 Node.js 24 LTS。运行应用无需安装 npm 依赖。要使用在线推荐，可改用 **启动门店-DeepSeek.cmd**，在本机隐藏输入 SAIG 通用密钥。普通入口使用本地推荐。
 
 1. 在开店电脑访问 `http://127.0.0.1:19317/desk`，打开后厨屏，开启声音。
 2. 手机和电脑连接同一可互访的 Wi-Fi。用微信扫描 03 桌桌码，选堂食，问“一人20元，面加蛋”，核对 18 元面和 2 元卤蛋，确认下单。
@@ -40,4 +40,3 @@
 示例菜单、参考价格和 AI 示意图均供演示，实际营业须经店主确认。本地版使用 SQLite，订单金额以分计算，重复提交按请求编号去重。服务限可信局域网试用，使用线下付款和人工收款登记。在线推荐会将问题和在售菜单送至比赛网关，请勿输入个人信息。门店密钥、订单与备份均不随仓库发布。
 
 运行 `node --test tests/orders.cjs tests/http.cjs tests/serving.cjs` 复测核心逻辑。浏览器联调脚本另需 Playwright、Edge、pngjs 和 jsqr。详见 [测试目录](tests/) 和 [组件许可](app/NOTICE.txt)。
-
