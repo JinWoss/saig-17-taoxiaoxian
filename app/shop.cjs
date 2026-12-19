@@ -14,6 +14,19 @@ const seed=[
 function check(ok,msg='输入有误，请检查后重试'){if(!ok)throw Object.assign(Error(msg),{status:400})}
 const text=(v,n)=>{check(typeof v==='string'&&v.length<=n);return v.trim()}
 const num=(n,a,b)=>Number.isSafeInteger(n)&&n>=a&&n<=b
+function progress(order,op,d={}){
+ const {items,state}=order
+ check(state===1||state===2&&op==='进度','请先接单或刷新订单')
+ if(op==='出餐')for(const i of items)i.served=i.n
+ else{
+ const i=items.find(row=>row.id===d.item)
+ check(i&&num(d.to,0,i.n)&&Math.abs(d.to-d.from)===1,'请逐份核实数量')
+ check((i.served??0)===d.from,'份数已变化，请重新核对')
+ i.served=d.to
+ }
+ order.state=items.every(i=>i.served===i.n)?2:1
+ return order
+}
 function shop(path){
  const db=new DatabaseSync(path)
  const query=(sql,...p)=>db.prepare(sql).all(...p),run=(sql,...p)=>db.prepare(sql).run(...p)
@@ -51,14 +64,27 @@ function shop(path){
  const all=menu(), items=d.items.map(x=>{
  const m=all.find(i=>i.id===x?.id);check(m&&num(x.n,1,30))
  check(!m.sold,m.name+'已售罄，请移除');check(m.v===x.v,'菜品或价格已变化，请重新核对')
- return {id:m.id,name:m.name,price:m.price,n:x.n}
+ return {id:m.id,name:m.name,price:m.price,pic:m.pic,n:x.n,served:0}
  })
  const total=items.reduce((a,b)=>a+b.price*b.n,0)
  run('INSERT INTO orders(key,desk,kind,note,items,total,ts) VALUES (?,?,?,?,?,?,?)',d.key,d.table,d.kind,text(d.note??'',80),JSON.stringify(items),total,Date.now())
  return find(d.key)
  })}
- function update(id,op){
- const actions={'收到':'seen=? WHERE id=? AND seen=0 AND state=0','接单':'state=1,seen=CASE WHEN seen=0 THEN ? ELSE seen END WHERE id=? AND state=0','出餐':'state=2 WHERE id=? AND state=1','收款':'paid=1 WHERE id=? AND paid=0 AND state!=3','取消':'state=3 WHERE id=? AND state<2 AND paid=0'}
+ function update(id,op,d={}){
+ check(num(id,1,1e9))
+ if(op==='进度'||op==='出餐'||op==='取消')return tx(()=>{
+ const o=query('SELECT * FROM orders WHERE id=?',id).map(unpack)[0]
+ check(o,'订单不存在')
+ if(op==='取消'){
+ check(o.state<2&&!o.paid&&!o.items.some(i=>i.served),'已收款或有已交付菜品，请先核实并更正')
+ run('UPDATE orders SET state=3 WHERE id=?',id)
+ }else{
+ progress(o,op,d)
+ run('UPDATE orders SET state=?,items=? WHERE id=?',o.state,JSON.stringify(o.items),id)
+ }
+ return {ok:true}
+ })
+ const actions={'收到':'seen=? WHERE id=? AND seen=0 AND state=0','接单':'state=1,seen=CASE WHEN seen=0 THEN ? ELSE seen END WHERE id=? AND state=0','收款':'paid=1 WHERE id=? AND paid=0 AND state!=3'}
  check(Object.hasOwn(actions,op)&&num(id,1,1e9))
  const result=run('UPDATE orders SET '+actions[op],...(['收到','接单'].includes(op)?[Date.now(),id]:[id]))
  check(result.changes||op==='收到','状态已变化，请刷新')

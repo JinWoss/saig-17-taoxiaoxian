@@ -1,0 +1,22 @@
+// 复用同一份前端、菜品清单、规则推荐和上菜逻辑，静态站不调用外部 API。
+const fs=require('node:fs')
+const read=file=>fs.readFileSync(file,'utf8').replaceAll('\r','')
+const out=(file,body)=>fs.writeFileSync('docs/'+file,body)
+const src=read('app/shop.cjs')
+const rules=src.slice(src.indexOf('const seed='),src.indexOf('function shop('))+
+ src.slice(src.indexOf('async function advice'),src.indexOf('module.exports')).replace(/ if\(key&&!pricing\)\{[\s\S]+? if\(!ids.length\)\{/,' if(!ids.length){')
+const web=read('app/web/web.js').replace('const path=location.pathname',"const path=role==='owner'?'/desk':role==='kitchen'?'/kitchen':'/'")
+ .replace(/const token=[\s\S]*?const esc=/,"const token='trial'\nconst esc=")
+ .replace(/async function api[\s\S]*?let menu=/,"async function api(op,d={}){return demo(op,d)}\nlet menu=")
+ .replace("'order'+table+token","'tao17.mine'").replaceAll('localStorage','sessionStorage')
+ .replace('else desk().catch','else desk(1).catch')
+ .replace('联网推荐会发送问题和在售菜单，请勿填写个人信息。','体验版使用本地菜单推荐。')
+ .replace('nav.map(([n,d],i)=>b','nav.map(([n,d],i)=>i===0||i===3?\'\':b')
+ .replace('<a href="/kitchen" target="_blank">打开后厨屏 ↗</a>','')
+ .replace("b('backup','备份门店数据')","''")
+const bundle=(rules+read('browser-adapter.js')).replace(/\bnum\b/g,'integerInRange')+'\n'+web
+if(bundle.includes('fetch(')||bundle.includes('markyin.com'))throw Error('Demo must be offline')
+out('screen.js',bundle)
+out('screen.html',read('app/web/index.html').replace('/web.js','screen.js').replace('/style.css','screen.css'))
+out('screen.css',read('app/web/style.css').replace('/menu.webp','menu.webp')+'\n@media(max-width:960px){.work{padding:0 8px}.work header{padding:10px}.work h1{font-size:20px}.sidebar .brand,.sidebar .bottom,.mrow small{display:none}.sidebar{justify-content:center;padding:4px}.mrow,.cash{grid-template-columns:auto 1fr;gap:4px}.mrow>.row,.cash>div:last-child{grid-column:1/-1}.mrow .photo{width:38px}.sheet{padding:0 10px}.cash button{padding:0 10px}.toolbar{padding:10px 0}}')
+fs.copyFileSync('app/web/menu.webp','docs/menu.webp')

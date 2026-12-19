@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>陶小仙 · 扫码点单演示</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#ecf1ed;color:#123e35;font:15px/1.5 "Microsoft YaHei",sans-serif;display:flex;flex-direction:column;height:100vh;height:100dvh}header,nav,article,aside{display:flex;align-items:center;gap:12px}header{padding:14px 20px;background:#fffcf3;justify-content:space-between}strong{font-size:21px}nav{gap:4px}a,button{font:inherit;text-decoration:none;color:inherit;cursor:pointer;border:0;padding:10px 13px;border-radius:9px;background:none;font-weight:600}button[aria-pressed=true]{color:white;background:#124b41}aside{padding:8px 20px;color:#355a50;font-size:14px;justify-content:space-between}aside button{padding:5px;white-space:nowrap;text-decoration:underline}article{flex:1;min-height:0;padding:0 14px 14px}iframe{align-self:stretch;flex:1;min-width:0;border:1px solid #cbdad1;border-radius:16px;background:white}#customer{flex:none;width:min(38%,420px)}[hidden]{display:none}
+@media(min-width:961px){button[data-tab=customer]{display:none}}@media(max-width:960px){header{padding:6px 10px;gap:4px;flex-wrap:wrap}strong{font-size:17px}header>span{font-size:12px}nav{order:3;width:100%;justify-content:center}a,button{font-size:14px;padding:9px}aside{font-size:12px;padding:5px 12px}article{padding:0;gap:0}iframe{border-radius:0}#customer{width:100%}}
+</style>
+<header><span><strong>陶小仙</strong>　17 号 · 评委体验</span><nav><button data-tab="customer">顾客点单</button><button data-tab="kitchen">后厨接单</button><button data-tab="owner">店主管理</button></nav><div><a href="guide.html" target="_blank">一页说明</a><a href="https://github.com/JinWoss/saig-17-taoxiaoxian" target="_blank">源码 ↗</a></div></header>
+<aside><span>浏览器模拟 · 选面和卤蛋下单，在后厨点「接单 → 上菜 → ＋1」，回到「我的点单」看进度。数据仅在本页，不会发给门店。</span><button id="reset">重置体验</button></aside>
+<article><iframe id="customer" title="顾客点单" src="screen.html?role=customer"></iframe><iframe id="kitchen" title="后厨接单" src="screen.html?role=kitchen"></iframe><iframe id="owner" title="店主管理" src="screen.html?role=owner" hidden></iframe></article>
+<script>
+const mobile=matchMedia('(max-width:960px)')
+let selected=mobile.matches?'customer':'kitchen'
+function show(){
+ if(!mobile.matches&&selected==='customer')selected='kitchen'
+ document.querySelectorAll('iframe').forEach(f=>{f.hidden=f.id!==selected&&(mobile.matches||f.id!=='customer')})
+ document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.tab===selected))
+ requestAnimationFrame(()=>document.getElementById(selected).contentWindow.dispatchEvent(new Event('resize')))
+}
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{selected=b.dataset.tab;show()})
+mobile.addEventListener('change',show)
+document.querySelector('#reset').onclick=()=>{if(confirm('清空本次体验的订单和菜单改动？')){sessionStorage.removeItem('tao17.demo');sessionStorage.removeItem('tao17.mine');sessionStorage.removeItem('tao17.mine:mine');sessionStorage.removeItem('tao17.minepending');location.reload()}}
+show()
+</script></html>

@@ -50,8 +50,8 @@ async function start({port=19317,path=pathLib.join(__dirname,'..','store.sqlite'
  if(!admin&&token!==kitchen)return denied()
  if(op==='orders')return send(db.list())
  if(op==='update'){
- if(!admin&&!['收到','接单','出餐'].includes(d.op))return denied()
- return send(db.update(d.id,d.op))
+ if(!admin&&!['收到','接单','出餐','进度'].includes(d.op))return denied()
+ return send(db.update(d.id,d.op,d))
  }
  if(!admin)return denied()
  if(op==='edit')return send(db.edit(d))

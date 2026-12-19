@@ -26,7 +26,7 @@ async function api(op,data={}){
 }
 let menu=[],orders=[],filter='全部',kind='堂食',cart={},view='',note='',key=uid(),rec=null,answer='',question='',busy=false,sound=null
 const storageKey='order'+table+token, pending=storageKey+'pending'
-let track=localStorage.getItem(storageKey)||''
+let track=localStorage.getItem(storageKey)||localStorage.getItem(storageKey+':mine')||''
 const dish=id=>menu.find(x=>x.id===Number(id))
 const lines=()=>Object.keys(cart).map(id=>({...dish(id),n:cart[id].n,old:cart[id]}))
 const total=()=>lines().reduce((a,i)=>a+(i.sold?0:i.price*i.n),0)
@@ -49,8 +49,8 @@ function drawMenu(){
 }
 function customer(){
  view='customer'
- main.innerHTML='<header class="row">'+brand+'<div>'+b('large',document.body.classList.contains('large')?'标准字':'大字','lite')+'</div></header><div class="row service"><b>'+pad(table)+' 号桌</b><span id="net"></span><span id="modes"></span></div>'+banner+'<nav id="filters"></nav><section id="dishes"></section><p class="fine">试用菜单 · 菜品图片由 AI 生成，仅供示意<br>对配料有特殊要求，请先咨询店员</p><footer id="cart"></footer>'
- drawMenu()
+ main.innerHTML='<header class="row">'+brand+'<div class="myTools">'+b('mine','我的点单','lite')+b('large',document.body.classList.contains('large')?'标准字':'大字','lite')+'</div></header><div class="row service"><b>'+pad(table)+' 号桌</b><span id="net"></span><span id="modes"></span></div><div id="myStatus"></div>'+banner+'<nav id="filters"></nav><section id="dishes"></section><p class="fine">试用菜单 · 菜品图片由 AI 生成，仅供示意<br>对配料有特殊要求，请先咨询店员</p><footer id="cart"></footer>'
+ drawMenu();mineBadge()
 }
 function review(){
  const outdated=changed(),sold=lines().some(i=>i.sold)
@@ -82,10 +82,70 @@ function ticket(o){
  const state=['等待后厨接收','制作中','已出餐','已取消'][o.state]
  return o.state===0&&o.seen?'后厨已收到':state
 }
-function status(o){
- view='status'
- main.innerHTML='<header>'+brand+'</header><section class="receipt"><p>'+o.kind+'　'+pad(o.desk)+' 号桌</p><h1>取餐号 '+num(o.id)+'</h1><h2>'+ticket(o)+'</h2><p>'+time(o.ts)+' 下单 · '+(o.state===3?'已取消':o.paid?'已收款':'到店付款')+'</p>'+o.items.map(i=>'<div class="line"><b>'+esc(i.name)+' × '+i.n+'</b>'+money(i.price*i.n)+'</div>').join('')+'<p>'+esc(o.note)+'</p><div class="row bill">合计<strong>'+money(o.total)+'</strong></div>'+b('again','继续点餐','primary wide')+'<p id="net"></p></section>'
+const historyKey=storageKey+':mine'
+function myKeys(){
+ let rows=[]
+ try{rows=JSON.parse(localStorage.getItem(historyKey)||'[]')}catch{}
+ return Array.isArray(rows)?rows.filter(r=>r&&/^[a-f0-9]{32}$/.test(r.key)&&r.ts>Date.now()-21600000):[]
 }
+function remember(code,ts){
+ const list=[{key:code,ts},...myKeys().filter(x=>x.key!==code)]
+ localStorage.setItem(historyKey,JSON.stringify(list))
+}
+function handed(o,i){return Math.min(i.n,i.served??(o.state===2?i.n:0))}
+function counts(arr){
+ let all=0,served=0,total=0
+ for(const o of arr)if(o.state!==3){
+ total+=o.total
+ for(const i of o.items){all+=i.n;served+=handed(o,i)}
+ }
+ return {all,served,total}
+}
+function mineBadge(){
+ const el=$('#myStatus');if(!el)return
+ const {all,served}=counts(mine)
+ el.innerHTML=all?b('mine','已点 '+all+' 份　·　'+(all===served?'全部完成':'还有 '+(all-served)+' 份待交付')+'　查看进度 ›','progressLink'):''
+}
+function slip(o){
+ const pack=o.kind==='打包',done=pack?'已打包':'已上桌',waiting=pack?'待打包':'还没上'
+ const cancelled=o.state===3,legacy=o.state===2&&o.items.some(i=>i.served===undefined)
+ const {all,served}=counts([o])
+ const rows=o.items.map(i=>{
+ const count=handed(o,i)
+ const labels=cancelled?tag('已取消'):legacy?tag('已出餐'):(i.n>count?tag(waiting+' × '+(i.n-count),'red'):'')+(count?tag(done+' × '+count):'')
+ return '<div class="ordered">'+pic({pic:i.pic??9})+'<div><b>'+esc(i.name)+' × '+i.n+'</b><div class="marks">'+labels+'</div></div><b>'+money(i.n*i.price)+'</b></div>'
+ }).join('')
+ return '<article class="orderSlip"><div class="row"><b>#'+num(o.id)+' · '+o.kind+'</b><b class="stageText">'+(o.state===1&&served?'部分'+done:ticket(o))+'</b></div><p>'+time(o.ts)+' 下单　'+(cancelled?'已取消':o.paid?'已收款':'到店付款')+'</p>'+rows+(o.note?'<p>备注　'+esc(o.note)+'</p>':'')+'<div class="row subtotal"><span>'+(cancelled?'不计入合计':legacy?'历史订单':done+' '+served+' / '+all+' 份')+'</span><b>小计 '+money(o.total)+'</b></div></article>'
+}
+let mine=[],mineVersion=0
+function status(){
+ view='status'
+ const {all,served,total}=counts(mine)
+ const kinds=new Set(mine.map(o=>o.kind))
+ const mix=kinds.size>1,pack=kinds.has('打包')
+ const waiting=mix?'待交付':pack?'待打包':'还没上',done=mix?'已交付':pack?'已打包':'已上桌'
+ const summary='<section class="mineSummary"><div class="row"><h1>我的点单</h1><b>'+pad(table)+' 号桌</b></div><div class="row"><span>共点 '+all+' 份 · '+mine.length+' 笔</span><strong>'+money(total)+'</strong></div><div class="meter"><i style="width:'+(all?served*100/all:0)+'%"></i></div><div class="row"><b>'+waiting+' '+(all-served)+'</b><b>'+done+' '+served+'</b></div></section>'
+ main.innerHTML='<header class="row">'+brand+'<span id="net"></span></header>'+summary+(mine.length?mine.map(slip).join(''):'<p class="noOrders">还没有订单，去看看今天的菜单吧。</p>')+'<p class="fine">仅显示本浏览器近 6 小时在本桌下的单<br>进度由店员更新，历史出餐单按完成统计。</p><div class="continue">'+b('again','继续点餐','primary wide')+'</div>'
+}
+async function refreshMine(){
+ const version=++mineVersion,keys=myKeys()
+ const legacy=localStorage.getItem(storageKey)
+ if(legacy&&!keys.some(r=>r.key===legacy))keys.unshift({key:legacy})
+ const result=await Promise.all(keys.map(({key})=>api('status',{key})))
+ if(version!==mineVersion)return
+ if(legacy){
+ const old=result[keys.findIndex(r=>r.key===legacy)]
+ if(old)remember(legacy,old.ts)
+ localStorage.removeItem(storageKey)
+ }
+ const list=result.filter(o=>o&&o.desk===table&&o.ts>Date.now()-21600000)
+ if(JSON.stringify(list)!==JSON.stringify(mine)){
+ mine=list;mineBadge()
+ if(view==='status'||(track&&list.length&&!modal.open))status()
+ }
+ if(!list.length)track=''
+}
+
 async function submit(){
  if(busy)return
  if(!localStorage.getItem(pending)){
@@ -97,7 +157,7 @@ async function submit(){
  open('<h2>正在确认订单…</h2>')
  try{
  const o=await api('create',d)
- localStorage.setItem(storageKey,d.key);track=d.key;localStorage.removeItem(pending);cart={};note='';key=uid();close();status(o)
+ remember(d.key,o.ts);mineVersion++;mine=[o,...mine.filter(x=>x.id!==o.id)];track=d.key;localStorage.removeItem(pending);cart={};note='';key=uid();close();status();window.scrollTo(0,0)
  }catch(e){
  if(/变|售罄/.test(e.message)){localStorage.removeItem(pending);close();notify(e.message);await refresh();if(lines().length)review()}
  else open('<h2>尚未确认</h2><p>'+esc(e.message)+'</p>'+b('submit','核实并重试','primary wide')+b('abandon','联系店员核对后返回','wide'))
@@ -163,7 +223,7 @@ function queue(){
 }
 function sums(){
  const result=new Map()
- for(const o of orders)if(o.state<2)for(const i of o.items)result.set(i.name,(result.get(i.name)||0)+i.n)
+ for(const o of orders)if(o.state<2)for(const i of o.items)if(i.n>handed(o,i))result.set(i.name,(result.get(i.name)||0)+i.n-handed(o,i))
  return [...result].sort((a,b)=>b[1]-a[1])
 }
 function dishRows(items){
@@ -171,23 +231,33 @@ function dishRows(items){
 }
 function orderCard(o){
  const done=o.state===2
+ const remaining=done?o.items:o.items.map(i=>({...i,n:i.n-handed(o,i)})).filter(i=>i.n>0)
  const title='查看 '+num(o.id)+' 号单详情'
  return '<article class="ticket s'+o.state+'" data-id="'+o.id+'">'+
  '<button type="button" class="ticketBody" data-act="detail:'+o.id+'" aria-label="'+title+'">'+
  '<span class="ticketTitle"><strong>'+pad(o.desk)+' 桌</strong><b>#'+num(o.id)+'</b><span class="kind '+(o.kind==='打包'?'pack':'')+'">'+o.kind+'</span><time>'+time(o.ts).slice(0,5)+'</time></span>'+
- '<span class="foodList">'+dishRows(o.items.slice(0,2))+'</span>'+
+ '<span class="foodList">'+dishRows(remaining.slice(0,2))+'</span>'+
  (o.note?'<span class="knote">'+esc(o.note)+'</span>':'')+'</button>'+
  '<div class="operate"><span>'+money(o.total)+' · '+(o.paid?'已收款':'到店付')+'</span>'+
- (done?b('detail:'+o.id,'已出餐','finish'):b((o.state?'serve:':'accept:')+o.id,o.state?'出餐':'接单','step'))+'</div></article>'
+ (done?b('detail:'+o.id,'已出餐','finish'):b((o.state?'detail:':'accept:')+o.id,o.state?(o.kind==='打包'?'打包':'上菜'):'接单','step'))+'</div></article>'
 }
+function servingLines(o){
+ const name=o.kind==='打包'?'打包':'上桌'
+ return o.items.map(i=>{
+ const n=handed(o,i)
+ const button=(dir,label,disabled)=>b('portion:'+o.id+','+i.id+','+n+','+dir,label,dir===1?'primary':'lite','aria-label="'+esc(i.name)+(dir===1?name:'撤回')+'一份" '+(disabled?'disabled':''))
+ return '<div class="serveRow"><div><b>'+esc(i.name)+'</b><small>已'+name+' '+n+' / '+i.n+'</small></div>'+button(-1,'撤回',!n)+button(1,'＋1',n>=i.n)+'</div>'
+ }).join('')
+}
+function fullLabel(o){return o.kind==='打包'?'全部打包':'全部上桌'}
 function detail(id){
  const o=orders.find(x=>x.id===id)
  if(!o||o.state===3)return notify('订单已取消或不在当前列表')
- open('<section id="orderDetail" data-id="'+id+'" data-state="'+o.state+'">'+head(pad(o.desk)+' 桌 · #'+num(id))+
- '<p>'+o.kind+'　'+time(o.ts)+'　'+stages[o.state]+'</p>'+dishRows(o.items)+
+ open('<section id="orderDetail" data-id="'+id+'" data-state="'+o.state+'" data-progress="'+o.items.map(i=>i.served).join(',')+'">'+head(pad(o.desk)+' 桌 · #'+num(id))+
+ '<p>'+o.kind+'　'+time(o.ts)+'　'+stages[o.state]+'</p>'+(o.state?servingLines(o):dishRows(o.items))+
  (o.note?'<div class="notice">'+esc(o.note)+'</div>':'')+
  '<div class="bill row">'+(o.paid?'已收款':'到店付款')+'<b>'+money(o.total)+'</b></div>'+
- (o.state<2?b((o.state?'serve:':'accept:')+id,o.state?'出餐':'接单','primary wide'):'')+'</section>')
+ (o.state<2?b((o.state?'serve:':'accept:')+id,o.state?fullLabel(o):'接单','primary wide'):'')+'</section>')
  modal.scrollTop=0
 }
 function showTotals(){
@@ -242,7 +312,7 @@ function tickets(){
  if(modal.open&&info){
  const current=orders.find(o=>o.id===Number(info.dataset.id))
  if(!current||current.state===3){close();notify('订单已取消或移出列表')}
- else if(current.state!==Number(info.dataset.state))detail(current.id)
+ else if(current.state!==Number(info.dataset.state)||info.dataset.progress!==current.items.map(i=>i.served).join(',')){const y=modal.scrollTop;detail(current.id);modal.scrollTop=y}
  }
  if(modal.open&&$('#sumDetail'))showTotals()
 }
@@ -258,11 +328,7 @@ async function refresh(){
  const data=await api('menu')
  if(JSON.stringify(data)!==JSON.stringify(menu)){menu=data;if(guest){drawMenu();if($('#review'))review()}else manager()}
  }
- if(guest&&track){
- const o=await api('status',{key:track})
- if(o&&track&&JSON.stringify(o)!==lastJSON){lastJSON=JSON.stringify(o);status(o)}
- if(!o){track='';localStorage.removeItem(storageKey)}
- }
+ if(guest&&token)await refreshMine()
  if(kds||view==='desk2'){
  const next=await api('orders')
  if(JSON.stringify(next)!==lastJSON){orders=next;lastJSON=JSON.stringify(next);if(kds)tickets();else if(view==='desk2')cashier()}
@@ -302,7 +368,8 @@ document.addEventListener('click',async e=>{
  case 'ack':for(const i of lines())cart[i.id]={...dish(i.id),n:i.n};drawMenu();review();break
  case 'submit':await submit();break
  case 'abandon':if(confirm('已向店员确认订单情况？')){localStorage.removeItem(pending);key=uid();close()}break
- case 'again':track='';localStorage.removeItem(storageKey);lastJSON='';customer();break
+ case 'mine':status();window.scrollTo(0,0);await refreshMine();break
+ case 'again':track='';customer();window.scrollTo(0,0);break
  case 'close':if($('#note'))note=$('#note').value;close();break
  case 'tab':if(id===3){window.open('/kitchen','_blank','noopener');break}await desk(id);await refresh();break
  case 'print':window.print();break
@@ -319,8 +386,18 @@ document.addEventListener('click',async e=>{
  case 'stage':board.filter=id;board.page=0;drawBoard();break
  case 'prev':case 'next':board.page+=a==='next'?1:-1;drawBoard();break
  case 'latest':board.filter=0;board.page=Math.floor(queue().findIndex(o=>o.id===board.newId)/board.size);drawBoard();break
- case 'detail':detail(id);break
+ case 'detail':
+ if(el.classList.contains('step')&&board.tap&&performance.now()-board.tap.ts<480&&Math.hypot(e.clientX-board.tap.x,e.clientY-board.tap.y)<38)break
+ detail(id);break
  case 'sum':showTotals();break
+ case 'portion':{
+ const [oid,item,from,step]=v.split(',').map(Number)
+ if(e.detail>1||el.disabled)return
+ el.disabled=true
+ try{await api('update',{id:oid,op:'进度',item,from,to:from+step});await refresh()}
+ finally{el.disabled=false}
+ break
+ }
  case 'accept':case 'serve':
  // 防止点位重排或按钮切换后，双击误操作下一单或直接出餐。
  const tap=board.tap

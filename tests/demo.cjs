@@ -17,7 +17,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),{sta
  await p.locator('#note').fill('少葱，酱分开放');await shot(p,'02-金额核对')
  await click(p,'确认下单');await k.getByText('少葱，酱分开放',{exact:true}).waitFor()
  await p.getByText('后厨已收到',{exact:true}).waitFor();await shot(k,'03-后厨收单')
- await click(k,'接单');await p.getByText('制作中',{exact:true}).waitFor();await click(k,'出餐')
+ await click(k,'接单');await p.getByText('制作中',{exact:true}).waitFor();await click(k,'上菜');await click(k,'全部上桌')
  await p.getByText('已出餐',{exact:true}).waitFor(); await click(p,'继续点餐')
  await click(p,'加一份鱼籽炸酱面');await click(p,'加一份卤蛋');await click(p,'去结算')
  await click(a,'菜单管理');await click(a,'编辑鱼籽炸酱面');await a.locator('#price').fill('19');await click(a,'保存菜品')
