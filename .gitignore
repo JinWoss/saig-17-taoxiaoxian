@@ -1,0 +1,11 @@
+*.sqlite*
+*.db*
+*.log
+.env*
+node_modules/
+app/node.exe
+接入工具/
+连接测试.txt
+tests/*.png
+演示截图/
+*.zip
